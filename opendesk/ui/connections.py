@@ -2,263 +2,30 @@
 Connection manager UI.
 
 Provides:
-- DeviceListModel — QAbstractListModel for device entries
-- DeviceDelegate — QStyledItemDelegate with status badge rendering
 - ConnectionPanel — widget embedded in MainWindow's central area
 - SessionStatusWidget — status display for the status bar
+
+The device list has been removed: connection to saved devices happens
+via the Address Book window (AddressBookDialog).
 """
 
 from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import (
-    QAbstractListModel,
-    QEvent,
-    QModelIndex,
-    QPersistentModelIndex,
-    QRect,
-    QSize,
-    Qt,
-    Signal,
-    Slot,
-)
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPalette, QPen
+from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QLineEdit,
-    QListView,
-    QMenu,
     QMessageBox,
     QPushButton,
-    QStyledItemDelegate,
-    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
 
-from opendesk.core.device_registry import DeviceEntry
-from opendesk.ui.widgets.empty_state_widget import EmptyStateWidget
-
 logger = logging.getLogger(__name__)
-
-# ═══════════════════════════════════════════════════════════════════
-# Device list model
-# ═══════════════════════════════════════════════════════════════════
-
-
-class DeviceListModel(QAbstractListModel):
-    """Model-View compliant model for a list of devices.
-
-    Emits ``countChanged`` when the list is populated or cleared.
-    """
-
-    countChanged = Signal(int)  # noqa: N815
-    deviceSelected = Signal(str, str, bool)  # device_id, session_id, trusted  # noqa: N815
-
-    def __init__(self, parent=None) -> None:
-        super().__init__(parent)
-        self._devices: list[DeviceEntry] = []
-
-    # ── QAbstractListModel interface ────────────────────────────────
-
-    def rowCount(  # noqa: N802
-        self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()
-    ) -> int:  # noqa: N802
-        if parent.isValid():
-            return 0
-        return len(self._devices)
-
-    def data(
-        self, index: QModelIndex | QPersistentModelIndex, role: int = Qt.ItemDataRole.DisplayRole
-    ):
-        if not index.isValid():
-            return None
-        dev = self._devices[index.row()]
-        if role == Qt.ItemDataRole.DisplayRole:
-            return dev.device_name
-        if role == Qt.ItemDataRole.ToolTipRole:
-            tip = f"ID: {dev.device_id}"
-            if dev.trusted:
-                tip += "\nPre-autorizzato — connessione senza password"
-            return tip
-        if role == Qt.ItemDataRole.UserRole:
-            return dev.device_id
-        if role == Qt.ItemDataRole.UserRole + 1:
-            return dev.session_id
-        if role == Qt.ItemDataRole.UserRole + 2:
-            return dev.trusted
-        if role == Qt.ItemDataRole.UserRole + 3:
-            return dev.online
-        if role == Qt.ItemDataRole.UserRole + 4:
-            return dev.device_name
-        return None
-
-    def flags(self, index: QModelIndex | QPersistentModelIndex) -> Qt.ItemFlag:
-        if not index.isValid():
-            return Qt.ItemFlag.NoItemFlags
-        dev = self._devices[index.row()]
-        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
-        if not dev.session_id:
-            flags &= ~Qt.ItemFlag.ItemIsEnabled
-        return flags
-
-    # ── public API ──────────────────────────────────────────────────
-
-    def set_devices(self, devices: list[DeviceEntry]) -> None:
-        """Sostituisce l'intera lista di dispositivi."""
-        self.beginResetModel()
-        self._devices = list(devices)
-        self.endResetModel()
-        self.countChanged.emit(len(self._devices))
-
-    def device_at(self, row: int) -> DeviceEntry | None:
-        """Restituisce il dispositivo all'indice ``row``."""
-        if 0 <= row < len(self._devices):
-            return self._devices[row]
-        return None
-
-    def row_of(self, device_id: str) -> int:
-        """Cerca l'indice di un dispositivo per ID."""
-        for i, d in enumerate(self._devices):
-            if d.device_id == device_id:
-                return i
-        return -1
-
-
-# ═══════════════════════════════════════════════════════════════════
-# Device delegate — custom rendering
-# ═══════════════════════════════════════════════════════════════════
-
-
-class DeviceDelegate(QStyledItemDelegate):
-    """Delegate per il rendering di ogni riga dispositivo.
-
-    Disegna: pallino stato (🟢/🔴) | nome dispositivo | session ID |
-    bottone "Connect" (solo per dispositivi online).
-    """
-
-    connect_clicked = Signal(QModelIndex)
-
-    _STATUS_ONLINE = "#22c55e"
-    _STATUS_OFFLINE = "#ef4444"
-    _ITEM_HEIGHT = 44
-    _MARGIN = 8
-    _BUTTON_WIDTH = 84
-    _BUTTON_HEIGHT = 26
-
-    def paint(
-        self,
-        painter: QPainter,
-        option: QStyleOptionViewItem,
-        index: QModelIndex | QPersistentModelIndex,
-    ) -> None:
-        painter.save()
-
-        from PySide6.QtWidgets import QStyle
-
-        state = option.state
-        pal = option.palette
-        # Background — colours come from the active palette (light/dark aware)
-        if state & QStyle.StateFlag.State_Selected:
-            bg = QColor(pal.color(QPalette.ColorRole.Highlight))
-            bg.setAlpha(48)
-        elif state & QStyle.StateFlag.State_MouseOver:
-            bg = pal.color(QPalette.ColorRole.AlternateBase)
-        else:
-            bg = pal.color(QPalette.ColorRole.Base)
-        painter.fillRect(option.rect, bg)
-
-        # Draw bottom border
-        painter.setPen(QPen(pal.color(QPalette.ColorRole.Midlight), 1))
-        painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
-
-        rect = option.rect.adjusted(12, 0, -12, 0)
-        y_center = rect.center().y()
-
-        # Status dot
-        online = index.data(Qt.ItemDataRole.UserRole + 3) or False
-        dot_color = self._STATUS_ONLINE if online else self._STATUS_OFFLINE
-        painter.setBrush(QBrush(QColor(dot_color)))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(rect.left() + 4, y_center - 5, 10, 10)
-
-        # Device name
-        name = (
-            index.data(Qt.ItemDataRole.UserRole + 4)
-            or index.data(Qt.ItemDataRole.DisplayRole)
-            or ""
-        )
-        # Reserve room on the right for the per-row Connect button (online only)
-        reserve = self._BUTTON_WIDTH + 8 if online else 0
-        painter.setPen(pal.color(QPalette.ColorRole.Text))
-        font = QFont("Segoe UI", 13, QFont.Weight.DemiBold)
-        painter.setFont(font)
-        name_rect = rect.adjusted(24, 4, -reserve, -18)
-        painter.drawText(
-            name_rect,
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
-            name,
-        )
-
-        # Session ID (small, muted)
-        session_id = index.data(Qt.ItemDataRole.UserRole + 1) or ""
-        if session_id:
-            painter.setPen(pal.color(QPalette.ColorRole.PlaceholderText))
-            font2 = QFont("Segoe UI", 11)
-            painter.setFont(font2)
-            id_rect = rect.adjusted(24, 18, -reserve, 0)
-            painter.drawText(
-                id_rect,
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-                session_id,
-            )
-
-        # Per-row Connect button (online devices only)
-        if online:
-            btn_rect = self._button_rect(option.rect)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(QColor("#2563eb")))
-            painter.drawRoundedRect(btn_rect, 6, 6)
-            painter.setPen(QColor("#ffffff"))
-            painter.setFont(QFont("Segoe UI", 11, QFont.Weight.DemiBold))
-            painter.drawText(btn_rect, Qt.AlignmentFlag.AlignCenter, "Connect")
-
-        painter.restore()
-
-    def _button_rect(self, item_rect: QRect) -> QRect:
-        """Return the Connect button rectangle inside an item rect."""
-        return QRect(
-            item_rect.right() - 12 - self._BUTTON_WIDTH,
-            item_rect.center().y() - self._BUTTON_HEIGHT // 2,
-            self._BUTTON_WIDTH,
-            self._BUTTON_HEIGHT,
-        )
-
-    def editorEvent(  # noqa: N802
-        self,
-        event,
-        model,
-        option: QStyleOptionViewItem,
-        index: QModelIndex | QPersistentModelIndex,
-    ) -> bool:
-        """Emit ``connect_clicked`` when the per-row button is clicked."""
-        if event.type() == QEvent.Type.MouseButtonRelease:
-            online = index.data(Qt.ItemDataRole.UserRole + 3) or False
-            if online and self._button_rect(option.rect).contains(event.position().toPoint()):
-                self.connect_clicked.emit(index)
-                return True
-        return super().editorEvent(event, model, option, index)
-
-    def sizeHint(  # noqa: N802
-        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
-    ) -> QSize:  # noqa: N802
-        return QSize(200, self._ITEM_HEIGHT)
-
 
 # ═══════════════════════════════════════════════════════════════════
 # Connection panel
@@ -268,8 +35,8 @@ class DeviceDelegate(QStyledItemDelegate):
 class ConnectionPanel(QWidget):
     """Embedded panel for connecting to remote devices.
 
-    Shows a list of known devices (from registry) with online/offline
-    status, plus a manual entry section for new/unknown devices.
+    Offers manual entry (device ID + password) and opens the Address
+    Book window for saved devices.
 
     Emits ``connection_requested(session_id, password)`` when the user
     initiates a connection.
@@ -278,6 +45,7 @@ class ConnectionPanel(QWidget):
     connection_requested = Signal(str, str)  # session_id, password
     file_transfer_requested = Signal(str, str)  # device_id, password (programmatic API)
     disconnect_requested = Signal()  # disconnect current session
+    address_book_requested = Signal()  # open the address book window
 
     def __init__(
         self,
@@ -286,11 +54,9 @@ class ConnectionPanel(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._model = DeviceListModel(self)
         self._registry = device_registry
         self._local_device_id = local_device_id
         self._setup_ui()
-        self._setup_connections()
 
     # ── UI setup ────────────────────────────────────────────────────
 
@@ -304,36 +70,15 @@ class ConnectionPanel(QWidget):
         title.setObjectName("SectionTitle")
         layout.addWidget(title)
 
-        # ── Device list (Model-View) ──
-        list_label = QLabel("Known devices:")
-        list_label.setObjectName("SectionTitle")
-        layout.addWidget(list_label)
-
-        self._list_view = QListView()
-        self._list_view.setModel(self._model)
-        self._delegate = DeviceDelegate(self)
-        self._list_view.setItemDelegate(self._delegate)
-        self._list_view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self._list_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._list_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self._list_view.setMinimumHeight(100)
-        self._list_view.setFrameShape(QFrame.Shape.NoFrame)
-        self._list_view.setMouseTracking(True)
-        layout.addWidget(self._list_view, 1)
-
-        # ── Empty state (shown when list is empty) ──
-        self._empty_widget = EmptyStateWidget(
-            icon="🖥️",
-            title="No devices found",
-            description="Devices connected to the relay will appear here.",
-            action_text="",
-        )
-        self._empty_widget.setVisible(False)
-        layout.addWidget(self._empty_widget)
-
         # ── Action buttons row ──
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
+
+        # ── Address book button ──
+        self._address_book_btn = QPushButton("📖 Address Book...")
+        self._address_book_btn.setProperty("class", "primary")
+        self._address_book_btn.clicked.connect(self.address_book_requested.emit)
+        btn_row.addWidget(self._address_book_btn)
 
         # ── Disconnect button ──
         btn_row.addStretch()
@@ -394,83 +139,15 @@ class ConnectionPanel(QWidget):
         self._manual_form.setVisible(False)
         layout.addWidget(self._manual_form)
 
-    def _setup_connections(self) -> None:
-        self._delegate.connect_clicked.connect(self._on_row_connect)
-        self._list_view.doubleClicked.connect(self._on_double_clicked)
-        self._list_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._list_view.customContextMenuRequested.connect(self._on_context_menu)
-        self._model.countChanged.connect(self._on_count_changed)
+        layout.addStretch()
 
     # ── public API ──────────────────────────────────────────────────
-
-    def update_device_list(self, devices: list[DeviceEntry]) -> None:
-        """Update the displayed device list, excluding the local device."""
-        filtered = [d for d in devices if d.device_id != self._local_device_id]
-        self._model.set_devices(filtered)
 
     def set_connected(self, connected: bool) -> None:
         """Enable/disable Disconnect based on connection state."""
         self._disconnect_btn.setEnabled(connected)
 
-    # ── context menu ───────────────────────────────────────────────
-
-    @Slot()
-    def _on_context_menu(self, pos) -> None:
-        """Mostra menu contestuale per un dispositivo."""
-        index = self._list_view.indexAt(pos)
-        if not index.isValid():
-            return
-
-        device_id = index.data(Qt.ItemDataRole.UserRole) or ""
-        trusted = index.data(Qt.ItemDataRole.UserRole + 2) or False
-
-        menu = QMenu(self)
-        if trusted:
-            action_toggle = menu.addAction("❌ Revoca pre-autorizzazione")
-        else:
-            action_toggle = menu.addAction("✅ Pre-autorizza dispositivo")
-
-        menu.addSeparator()
-        action_copy_id = menu.addAction("📋 Copia UUID dispositivo")
-        action_forget = menu.addAction("🧹 Dimentica segreti per-device")
-
-        selected = menu.exec(self._list_view.viewport().mapToGlobal(pos))
-
-        if selected == action_copy_id:
-            from PySide6.QtWidgets import QApplication
-
-            QApplication.clipboard().setText(device_id)
-            return
-
-        if selected == action_forget and self._registry:
-            self._registry.forget_secrets(device_id)
-            self._model.set_devices(
-                [d for d in self._registry.all() if d.device_id != self._local_device_id]
-            )
-            return
-
-        if selected == action_toggle and self._registry:
-            self._registry.set_trusted(device_id, not trusted)
-            # Aggiorna la visualizzazione dalla fonte ufficiale
-            devices = self._registry.all()
-            filtered = [d for d in devices if d.device_id != self._local_device_id]
-            self._model.set_devices(filtered)
-
-    @property
-    def model(self) -> DeviceListModel:
-        return self._model
-
     # ── slots ───────────────────────────────────────────────────────
-
-    def _on_count_changed(self, count: int) -> None:
-        """Toggle between list view and empty state."""
-        has_devices = count > 0
-        self._list_view.setVisible(has_devices)
-        self._empty_widget.setVisible(not has_devices)
-
-    def _on_double_clicked(self, index: QModelIndex) -> None:
-        """Double-click is disabled; connection only starts via the Connect button."""
-        pass
 
     def _toggle_manual(self) -> None:
         visible = not self._manual_form.isVisible()
@@ -507,26 +184,15 @@ class ConnectionPanel(QWidget):
                 "This device is not currently connected to the relay.\nPlease try again later.",
             )
             return
-        password = "" if trusted else self._prompt_password(device_id)
-        if password is not None:
-            self.connection_requested.emit(device_id, password)
-
-    @Slot(QModelIndex)
-    def _on_row_connect(self, index: QModelIndex) -> None:
-        """Connect to the device whose per-row button was clicked."""
-        device_id = index.data(Qt.ItemDataRole.UserRole) or ""
-        session_id = index.data(Qt.ItemDataRole.UserRole + 1) or ""
-        trusted = index.data(Qt.ItemDataRole.UserRole + 2) or False
-        self._connect_device(device_id, session_id, trusted)
-
-    def _prompt_password(self, device_id: str) -> str | None:
-        pwd, ok = QInputDialog.getText(
-            self,
-            "Password Required",
-            f"Enter the password for:\n{device_id[:8]}…",
-            QLineEdit.EchoMode.Password,
-        )
-        return pwd.strip() if ok else None
+        if not trusted:
+            QMessageBox.warning(
+                self,
+                "Not trusted",
+                "This device is not pre-authorized. Please connect manually "
+                "with a password, or pre-authorize it in the Address Book.",
+            )
+            return
+        self.connection_requested.emit(device_id, "")
 
 
 # ═══════════════════════════════════════════════════════════════════

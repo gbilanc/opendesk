@@ -42,6 +42,8 @@ class DeviceEntry:
     # Secret the *peer* generated for us (learned when they trust us).
     # Kept separate from ``secret`` so mutual trust doesn't collide.
     peer_secret: str = ""
+    # True when the device is saved in the address book (rubrica).
+    saved: bool = False
 
 
 _REGISTRY_PATH = Path.home() / ".opendesk" / "device_registry.json"
@@ -71,6 +73,19 @@ class DeviceRegistry:
             key=lambda d: (not d.online, d.device_name.lower() or d.device_id),
         )
         return devices
+
+    def saved(self) -> list[DeviceEntry]:
+        """Return devices saved in the address book (rubrica)."""
+        return sorted(
+            (d for d in self._devices.values() if d.saved),
+            key=lambda d: (d.device_name.lower() or d.device_id),
+        )
+
+    def set_saved(self, device_id: str, saved: bool = True) -> None:
+        """Add/remove a device to/from the address book."""
+        if device_id in self._devices:
+            self._devices[device_id].saved = saved
+            self._save()
 
     def online(self) -> list[DeviceEntry]:
         """Return only devices currently marked as online."""

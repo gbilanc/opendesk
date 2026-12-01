@@ -106,10 +106,9 @@
 | InputInjectionWorker | class | `opendesk/services/stream_service.py` | 86 |
 | StreamService | class | `opendesk/services/stream_service.py` | 159 |
 | ChatPanel | class | `opendesk/ui/chat_panel.py` | 27 |
-| DeviceListModel | class | `opendesk/ui/connections.py` | 54 |
-| DeviceDelegate | class | `opendesk/ui/connections.py` | 138 |
-| ConnectionPanel | class | `opendesk/ui/connections.py` | 268 |
-| SessionStatusWidget | class | `opendesk/ui/connections.py` | 537 |
+| ConnectionPanel | class | `opendesk/ui/connections.py` | 27 |
+| SessionStatusWidget | class | `opendesk/ui/connections.py` | 173 |
+| AddressBookDialog | class | `opendesk/ui/address_book_dialog.py` | 26 |
 | RemoteFileSystemModel | class | `opendesk/ui/file_transfer_ui.py` | 83 |
 | TransferListModel | class | `opendesk/ui/file_transfer_ui.py` | 271 |
 | TransferDelegate | class | `opendesk/ui/file_transfer_ui.py` | 426 |
@@ -1384,18 +1383,14 @@ flowchart TD
 - `_send_message` — method @139: `def _send_message(self) -> None:`
 - `_escape` — method @150: `def _escape(text: str) -> str:`
 
-**opendesk/ui/connections.py** (python, 564 righe)
+**opendesk/ui/connections.py** (python, ~210 righe)
 
-- `DeviceListModel` — class @54: `class DeviceListModel(QAbstractListModel):`
-- `__init__` — method @63: `def __init__(self, parent=None) -> None:`
-- `flags` — method @101: `def flags(self, index: QModelIndex | QPersistentModelIndex) -> Qt.ItemFlag:`
-- `set_devices` — method @112: `def set_devices(self, devices: list[DeviceEntry]) -> None:`
-- `device_at` — method @119: `def device_at(self, row: int) -> DeviceEntry | None:`
-- `row_of` — method @125: `def row_of(self, device_id: str) -> int:`
-- `DeviceDelegate` — class @138: `class DeviceDelegate(QStyledItemDelegate):`
-- `_button_rect` — method @233: `def _button_rect(self, item_rect: QRect) -> QRect:`
-- `ConnectionPanel` — class @268: `class ConnectionPanel(QWidget):`
-- `_setup_ui` — method @297: `def _setup_ui(self) -> None:`
+- `ConnectionPanel` — class @27: connessione manuale + apertura rubrica (lista dispositivi rimossa)
+- `SessionStatusWidget` — class @173
+
+**opendesk/ui/address_book_dialog.py** (python, ~290 righe)
+
+- `AddressBookDialog` — class @26: rubrica persistente (`DeviceRegistry`, voci con `saved=True`), ricerca, aggiunta/rinomina/rimozione, pre-autorizzazione, dimentica segreti, copia UUID, connessione; dispositivi online evidenziati con 🟢, offline in grigio con ⚪
 
 **opendesk/ui/file_transfer_ui.py** (python, 1221 righe)
 

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QStatusBar,
@@ -37,6 +38,7 @@ from opendesk.network.protocol import Message, MessageType
 from opendesk.network.relay_client import RelayRole
 from opendesk.services.connection_service import ConnectionService
 from opendesk.services.stream_service import StreamService
+from opendesk.ui.address_book_dialog import AddressBookDialog
 from opendesk.ui.chat_panel import ChatPanel
 from opendesk.ui.connections import ConnectionPanel, SessionStatusWidget
 from opendesk.ui.file_transfer_ui import FileBrowserDock
@@ -260,6 +262,9 @@ class MainWindow(QMainWindow):
         # ── File transfers window (created lazily on first use) ──
         self._transfer_dock: FileBrowserDock | None = None
 
+        # ── Address book window (created lazily on first use) ──
+        self._address_book_dialog: AddressBookDialog | None = None
+
     def _setup_central_widget(self) -> None:
         """Build the central area with session info + remote viewer."""
         central = QWidget(self)
@@ -290,6 +295,7 @@ class MainWindow(QMainWindow):
         self._connection_panel.connection_requested.connect(self._on_connection_requested)
         self._connection_panel.file_transfer_requested.connect(self._on_file_transfer_requested)
         self._connection_panel.disconnect_requested.connect(self._on_disconnect)
+        self._connection_panel.address_book_requested.connect(self._on_address_book)
         layout.addWidget(self._connection_panel, 1)
 
         self.setCentralWidget(central)
@@ -783,7 +789,8 @@ class MainWindow(QMainWindow):
         logger.debug("Device list received: %d devices", len(devices))
         self._device_list_cache = devices
         self._device_registry.merge_from_relay(devices)
-        self._connection_panel.update_device_list(self._device_registry.all())
+        if self._address_book_dialog is not None:
+            self._address_book_dialog.refresh()
 
     @Slot(str)
     def _on_device_name_changed(self, new_name: str) -> None:
@@ -1060,6 +1067,57 @@ class MainWindow(QMainWindow):
             return
         self._file_transfer.send_files(paths, self._file_transfer_send_fn)
         logger.info("File transfer initiated: %d files", len(paths))
+
+    @Slot()
+    def _on_address_book(self) -> None:
+        """Open the address book window (created lazily on first use)."""
+        from opendesk.ui.address_book_dialog import AddressBookDialog
+
+        if self._address_book_dialog is None:
+            self._address_book_dialog = AddressBookDialog(
+                device_registry=self._device_registry,
+                parent=self,
+            )
+            self._address_book_dialog.connection_requested.connect(
+                self._on_address_book_connect
+            )
+        self._address_book_dialog.refresh()
+        self._address_book_dialog.show()
+        self._address_book_dialog.raise_()
+        self._address_book_dialog.activateWindow()
+
+    def _on_address_book_connect(self, device_id: str) -> None:
+        """Connect to a device selected in the address book."""
+        entry = self._device_registry.get(device_id)
+        if entry is None:
+            return
+        if not entry.online:
+            QMessageBox.warning(
+                self,
+                "Device offline",
+                "This device is not currently connected to the relay.\n"
+                "Please try again later.",
+            )
+            return
+        if not entry.trusted:
+            password = self._prompt_address_book_password(device_id)
+            if not password:
+                return  # user cancelled
+            self._on_connection_requested(device_id, password)
+            return
+        self._on_connection_requested(device_id, "")
+
+    def _prompt_address_book_password(self, device_id: str) -> str:
+        """Ask for the device password (empty string cancels)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        pwd, ok = QInputDialog.getText(
+            self,
+            "Password Required",
+            f"Enter the password for:\n{device_id[:8]}…",
+            QLineEdit.EchoMode.Password,
+        )
+        return pwd.strip() if ok else ""
 
     @Slot()
     def _on_settings(self) -> None:
