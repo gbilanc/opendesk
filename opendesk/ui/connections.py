@@ -15,7 +15,7 @@ import logging
 
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import (
-    QFrame,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -46,6 +46,7 @@ class ConnectionPanel(QWidget):
     file_transfer_requested = Signal(str, str)  # device_id, password (programmatic API)
     disconnect_requested = Signal()  # disconnect current session
     address_book_requested = Signal()  # open the address book window
+    quit_requested = Signal()  # close the application
 
     def __init__(
         self,
@@ -62,25 +63,51 @@ class ConnectionPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 16, 24, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(8, 4, 8, 4)
+        layout.setSpacing(6)
 
-        # ── Title ──
-        title = QLabel("Remote Connection")
-        title.setObjectName("SectionTitle")
-        layout.addWidget(title)
+        # ── Manual connection panel ──
+        self._manual_form = QGroupBox("Manual Connection", self)
+        manual_layout = QVBoxLayout(self._manual_form)
+        manual_layout.setContentsMargins(10, 6, 10, 6)
+        manual_layout.setSpacing(6)
 
-        # ── Action buttons row ──
+        # Device ID e Password sovrapposti in verticale
+        self._manual_id = QLineEdit()
+        self._manual_id.setPlaceholderText("Device ID (e.g. ABC-12345)")
+        self._manual_id.setObjectName("ManualIdInput")
+        self._manual_id.setMinimumHeight(36)
+        manual_layout.addWidget(self._manual_id)
+
+        self._manual_pwd = QLineEdit()
+        self._manual_pwd.setPlaceholderText("Password")
+        self._manual_pwd.setEchoMode(QLineEdit.EchoMode.Password)
+        self._manual_pwd.setMinimumHeight(36)
+        self._manual_pwd.returnPressed.connect(self._on_manual_connect)
+        manual_layout.addWidget(self._manual_pwd)
+
+        self._manual_connect_btn = QPushButton("Connect")
+        self._manual_connect_btn.setProperty("class", "primary")
+        self._manual_connect_btn.setFixedHeight(26)
+        self._manual_connect_btn.setFixedWidth(100)
+        self._manual_connect_btn.setEnabled(False)
+        self._manual_connect_btn.clicked.connect(self._on_manual_connect)
+        manual_layout.addWidget(self._manual_connect_btn)
+
+        self._manual_id.textChanged.connect(self._on_manual_input_changed)
+        self._manual_pwd.textChanged.connect(self._on_manual_input_changed)
+
+        layout.addWidget(self._manual_form)
+
+        # ── Action buttons row (sotto il pannello) ──
         btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
+        btn_row.setSpacing(6)
 
-        # ── Address book button ──
         self._address_book_btn = QPushButton("📖 Address Book...")
         self._address_book_btn.setProperty("class", "primary")
         self._address_book_btn.clicked.connect(self.address_book_requested.emit)
         btn_row.addWidget(self._address_book_btn)
 
-        # ── Disconnect button ──
         btn_row.addStretch()
 
         self._disconnect_btn = QPushButton("Disconnect")
@@ -89,57 +116,14 @@ class ConnectionPanel(QWidget):
         self._disconnect_btn.clicked.connect(self._on_disconnect)
         btn_row.addWidget(self._disconnect_btn)
 
+        self._quit_btn = QPushButton("✕ Fine lavoro")
+        self._quit_btn.setToolTip("Chiudi OpenDesk")
+        self._quit_btn.setProperty("class", "danger")
+        self._quit_btn.setFixedWidth(160)
+        self._quit_btn.clicked.connect(self.quit_requested.emit)
+        btn_row.addWidget(self._quit_btn)
+
         layout.addLayout(btn_row)
-
-        # ── Manual entry section ──
-        sep = QFrame()
-        sep.setObjectName("Divider")
-        sep.setFrameShape(QFrame.Shape.HLine)
-        layout.addWidget(sep)
-
-        self._manual_toggle = QPushButton("➕ Connect to new device...")
-        self._manual_toggle.setFlat(True)
-        self._manual_toggle.setProperty("class", "link")
-        self._manual_toggle.clicked.connect(self._toggle_manual)
-        layout.addWidget(self._manual_toggle)
-
-        # ── Manual form ──
-        self._manual_form = QWidget(self)
-        manual_layout = QVBoxLayout(self._manual_form)
-        manual_layout.setContentsMargins(0, 4, 0, 0)
-        manual_layout.setSpacing(8)
-
-        fields = QHBoxLayout()
-        fields.setSpacing(8)
-
-        self._manual_id = QLineEdit()
-        self._manual_id.setPlaceholderText("Device ID (e.g. ABC-12345)")
-        self._manual_id.setObjectName("ManualIdInput")
-        self._manual_id.setMinimumHeight(36)
-        fields.addWidget(self._manual_id, 2)
-
-        self._manual_pwd = QLineEdit()
-        self._manual_pwd.setPlaceholderText("Password")
-        self._manual_pwd.setEchoMode(QLineEdit.EchoMode.Password)
-        self._manual_pwd.setMinimumHeight(36)
-        self._manual_pwd.returnPressed.connect(self._on_manual_connect)
-        fields.addWidget(self._manual_pwd, 1)
-
-        manual_layout.addLayout(fields)
-
-        self._manual_connect_btn = QPushButton("Connect")
-        self._manual_connect_btn.setProperty("class", "primary")
-        self._manual_connect_btn.setEnabled(False)
-        self._manual_connect_btn.clicked.connect(self._on_manual_connect)
-        manual_layout.addWidget(self._manual_connect_btn)
-
-        self._manual_id.textChanged.connect(self._on_manual_input_changed)
-        self._manual_pwd.textChanged.connect(self._on_manual_input_changed)
-
-        self._manual_form.setVisible(False)
-        layout.addWidget(self._manual_form)
-
-        layout.addStretch()
 
     # ── public API ──────────────────────────────────────────────────
 
@@ -149,15 +133,6 @@ class ConnectionPanel(QWidget):
 
     # ── slots ───────────────────────────────────────────────────────
 
-    def _toggle_manual(self) -> None:
-        visible = not self._manual_form.isVisible()
-        self._manual_form.setVisible(visible)
-        self._manual_toggle.setText(
-            "✕ Hide manual form" if visible else "➕ Connect to new device..."
-        )
-        if visible:
-            self._manual_id.setFocus()
-
     def _on_manual_input_changed(self) -> None:
         has_id = bool(self._manual_id.text().strip())
         has_pwd = bool(self._manual_pwd.text().strip())
@@ -166,7 +141,9 @@ class ConnectionPanel(QWidget):
     def _on_manual_connect(self) -> None:
         device_id = self._manual_id.text().strip()
         password = self._manual_pwd.text().strip()
+        logger.info("Manual connect clicked: id=%s, pwd_filled=%s", device_id[:8], bool(password))
         if not device_id or not password:
+            logger.warning("Manual connect aborted: empty device ID or password")
             return
         self.connection_requested.emit(device_id, password)
 

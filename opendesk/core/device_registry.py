@@ -257,8 +257,9 @@ class DeviceRegistry:
     def merge_from_relay(self, devices: list[dict]) -> None:
         """Merge device list received from the relay.
 
-        Devices present in the relay list are marked online; those
-        not present but known locally remain offline.
+        Devices present in the relay list are marked online and added
+        to the address book (saved=True); those not present but known
+        locally remain offline.
         """
         # Mark all currently known devices as offline
         for entry in self._devices.values():
@@ -275,6 +276,7 @@ class DeviceRegistry:
                 device_name=d.get("device_name", ""),
                 online=True,
                 session_id=d.get("session_id", ""),
+                saved=True,
             )
 
         self._save()

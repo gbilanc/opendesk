@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QLabel,
-    QLineEdit,
     QMainWindow,
     QMessageBox,
     QStatusBar,
@@ -54,14 +53,14 @@ class MainWindow(QMainWindow):
     """Top-level window for the OpenDesk application."""
 
     WINDOW_TITLE = "OpenDesk"
-    MIN_WIDTH = 1024
-    MIN_HEIGHT = 680
+    MIN_WIDTH = 520
+    MIN_HEIGHT = 380
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(self.WINDOW_TITLE)
         self.setMinimumSize(self.MIN_WIDTH, self.MIN_HEIGHT)
-        self.resize(1280, 800)
+        self.resize(640, 480)
 
         # Application state
         self._connected: bool = False
@@ -284,9 +283,8 @@ class MainWindow(QMainWindow):
 
         self._session_info.theme_toggle_requested.connect(self._on_toggle_theme)
         self._session_info.set_theme(get_current_theme())
-        layout.addWidget(self._session_info)
 
-        # Connection panel (device list + manual entry)
+        # Connection panel (manual entry + address book button)
         self._connection_panel = ConnectionPanel(
             device_registry=self._device_registry,
             local_device_id=self._device_id,
@@ -296,7 +294,12 @@ class MainWindow(QMainWindow):
         self._connection_panel.file_transfer_requested.connect(self._on_file_transfer_requested)
         self._connection_panel.disconnect_requested.connect(self._on_disconnect)
         self._connection_panel.address_book_requested.connect(self._on_address_book)
-        layout.addWidget(self._connection_panel, 1)
+        self._connection_panel.quit_requested.connect(self.close)
+
+        # Pannelli in colonna: Local Device sopra, Connection sotto
+        layout.addWidget(self._session_info, 0)
+        layout.addWidget(self._connection_panel, 0)
+        layout.addStretch(1)
 
         self.setCentralWidget(central)
 
@@ -1076,6 +1079,7 @@ class MainWindow(QMainWindow):
         if self._address_book_dialog is None:
             self._address_book_dialog = AddressBookDialog(
                 device_registry=self._device_registry,
+                local_device_id=self._device_id,
                 parent=self,
             )
             self._address_book_dialog.connection_requested.connect(
@@ -1086,11 +1090,18 @@ class MainWindow(QMainWindow):
         self._address_book_dialog.raise_()
         self._address_book_dialog.activateWindow()
 
-    def _on_address_book_connect(self, device_id: str) -> None:
+    def _on_address_book_connect(self, device_id: str, password: str = "") -> None:
         """Connect to a device selected in the address book."""
         entry = self._device_registry.get(device_id)
         if entry is None:
+            logger.warning("Address book connect: unknown device %s", device_id[:8])
             return
+        logger.info(
+            "Address book connect: %s online=%s trusted=%s",
+            device_id[:8],
+            entry.online,
+            entry.trusted,
+        )
         if not entry.online:
             QMessageBox.warning(
                 self,
@@ -1100,24 +1111,19 @@ class MainWindow(QMainWindow):
             )
             return
         if not entry.trusted:
-            password = self._prompt_address_book_password(device_id)
-            if not password:
-                return  # user cancelled
-            self._on_connection_requested(device_id, password)
+            if password:
+                self._on_connection_requested(device_id, password)
+                return
+            # Nessuna password inserita: precompila il form manuale e focus su password
+            self._connection_panel._manual_id.setText(device_id)
+            self._connection_panel._manual_pwd.setFocus()
+            self._status_text.setText(
+                f"Enter the password for {entry.device_name or device_id[:8]}… and press Connect"
+            )
+            self.raise_()
+            self.activateWindow()
             return
         self._on_connection_requested(device_id, "")
-
-    def _prompt_address_book_password(self, device_id: str) -> str:
-        """Ask for the device password (empty string cancels)."""
-        from PySide6.QtWidgets import QInputDialog
-
-        pwd, ok = QInputDialog.getText(
-            self,
-            "Password Required",
-            f"Enter the password for:\n{device_id[:8]}…",
-            QLineEdit.EchoMode.Password,
-        )
-        return pwd.strip() if ok else ""
 
     @Slot()
     def _on_settings(self) -> None:

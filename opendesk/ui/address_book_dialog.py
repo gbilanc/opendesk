@@ -36,17 +36,19 @@ logger = logging.getLogger(__name__)
 class AddressBookDialog(QDialog):
     """Rubrica dei dispositivi salvati, con evidenzia dispositivi online."""
 
-    connection_requested = Signal(str)  # device_id
+    connection_requested = Signal(str, str)  # device_id, password
 
     def __init__(
         self,
         device_registry: DeviceRegistry | None = None,
+        local_device_id: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Address Book")
         self.setMinimumSize(520, 480)
         self._registry = device_registry
+        self._local_device_id = local_device_id
         self._setup_ui()
         self.refresh()
 
@@ -70,11 +72,20 @@ class AddressBookDialog(QDialog):
 
         # ── Device list ──
         self._list = QListWidget()
-        self._list.itemDoubleClicked.connect(
-            lambda item: self.connection_requested.emit(self._device_id(item))
-        )
+        self._list.itemDoubleClicked.connect(self._on_double_clicked)
         self._list.currentItemChanged.connect(lambda *_: self._refresh_trust_button())
         layout.addWidget(self._list, 1)
+
+        # ── Password (per device non pre-autorizzati) ──
+        pwd_row = QHBoxLayout()
+        pwd_row.setSpacing(6)
+        self._pwd_edit = QLineEdit()
+        self._pwd_edit.setPlaceholderText("Password (solo se il device non è ✅)")
+        self._pwd_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self._pwd_edit.setMinimumHeight(30)
+        self._pwd_edit.returnPressed.connect(self._on_connect)
+        pwd_row.addWidget(self._pwd_edit, 1)
+        layout.addLayout(pwd_row)
 
         self._empty_label = QLabel("No devices in the address book.\nUse ➕ Add to save one.")
         self._empty_label.setObjectName("EmptyStateDescription")
@@ -172,7 +183,11 @@ class AddressBookDialog(QDialog):
         else:
             saved = self._registry.saved()
             devices = self._registry.find(query) if query else saved
-            devices = [d for d in devices if d.saved]
+            devices = [
+                d
+                for d in devices
+                if d.saved and d.device_id != self._local_device_id
+            ]
 
         for dev in devices:
             marker = "🟢 " if dev.online else "⚪ "
@@ -269,5 +284,10 @@ class AddressBookDialog(QDialog):
     def _on_connect(self) -> None:
         entry = self._selected_entry()
         if entry is None:
+            logger.warning("Address book connect clicked with no selection")
             return
-        self.connection_requested.emit(entry.device_id)
+        logger.info("Address book connect clicked: %s", entry.device_id[:8])
+        self.connection_requested.emit(entry.device_id, self._pwd_edit.text().strip())
+
+    def _on_double_clicked(self, item: QListWidgetItem) -> None:
+        self.connection_requested.emit(self._device_id(item), self._pwd_edit.text().strip())

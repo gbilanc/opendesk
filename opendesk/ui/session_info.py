@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtGui import QBrush, QColor, QIcon, QMouseEvent, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -82,13 +83,19 @@ class SessionInfoWidget(QWidget):
     def _setup_ui(self) -> None:
         self.setObjectName("SessionInfoWidget")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 10)
-        layout.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(8, 4, 8, 4)
+
+        # ── Local device panel ──
+        panel = QGroupBox("Local Device", self)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(2)
+        outer.addWidget(panel)
 
         # ── Row 1: Device info ──
         row1 = QHBoxLayout()
-        row1.setSpacing(8)
+        row1.setSpacing(6)
 
         device_label = QLabel("Device:")
         device_label.setObjectName("FieldLabel")
@@ -122,7 +129,7 @@ class SessionInfoWidget(QWidget):
 
         # ── Row 2: Device ID (large, for sharing) ──
         row2 = QHBoxLayout()
-        row2.setSpacing(8)
+        row2.setSpacing(6)
 
         id_label = QLabel("Device ID:")
         id_label.setObjectName("FieldLabel")
@@ -145,7 +152,7 @@ class SessionInfoWidget(QWidget):
 
         # ── Row 3: Password ──
         row3 = QHBoxLayout()
-        row3.setSpacing(8)
+        row3.setSpacing(6)
 
         pwd_label = QLabel("Password:")
         pwd_label.setObjectName("FieldLabel")

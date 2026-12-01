@@ -159,7 +159,39 @@ class TestAddressBookDialog:
         dlg = self._dialog(qapp, registry)
         dlg._list.setCurrentRow(0)
         received = []
-        dlg.connection_requested.connect(received.append)
+        dlg.connection_requested.connect(lambda d, p: received.append(d))
         dlg._on_connect()
         assert received == ["dev-1"]
+        dlg.close()
+
+
+class TestMergeFromRelaySavesDevices:
+    """I dispositivi appresi dal relay entrano nella rubrica."""
+
+    def test_relay_device_saved(self, registry: DeviceRegistry) -> None:
+        registry.merge_from_relay(
+            [{"device_id": "dev-1", "device_name": "Foo", "session_id": "s"}]
+        )
+        assert [d.device_id for d in registry.saved()] == ["dev-1"]
+        assert registry.saved()[0].online is True
+
+    def test_relay_device_saved_persists(self, registry: DeviceRegistry) -> None:
+        registry.merge_from_relay(
+            [{"device_id": "dev-1", "device_name": "Foo", "session_id": "s"}]
+        )
+        reloaded = DeviceRegistry(path=registry._path)
+        assert [d.device_id for d in reloaded.saved()] == ["dev-1"]
+
+    def test_local_device_excluded(self, qapp, registry: DeviceRegistry) -> None:
+        from opendesk.ui.address_book_dialog import AddressBookDialog
+
+        registry.merge_from_relay(
+            [
+                {"device_id": "me", "device_name": "Local"},
+                {"device_id": "other", "device_name": "Peer"},
+            ]
+        )
+        dlg = AddressBookDialog(device_registry=registry, local_device_id="me")
+        ids = [dlg._device_id(dlg._list.item(i)) for i in range(dlg._list.count())]
+        assert ids == ["other"]
         dlg.close()
