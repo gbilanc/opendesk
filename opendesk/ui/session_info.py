@@ -127,11 +127,11 @@ class SessionInfoWidget(QWidget):
         row1.addStretch(1)
         layout.addLayout(row1)
 
-        # ── Row 2: Device ID (large, for sharing) ──
+        # ── Row 2: Session ID (large, for sharing/connecting) ──
         row2 = QHBoxLayout()
         row2.setSpacing(6)
 
-        id_label = QLabel("Device ID:")
+        id_label = QLabel("Session ID:")
         id_label.setObjectName("FieldLabel")
         row2.addWidget(id_label)
 
@@ -231,7 +231,7 @@ class SessionInfoWidget(QWidget):
         """Aggiorna la sessione mostrata (chiamato da MainWindow)."""
         self._session_id = session_id
         self._password = password
-        self._id_display.setText(self._format_device_id())
+        self._id_display.setText(self._format_session_id())
         self._pwd_display.setText(password)
 
     # ── Device name editing ────────────────────────────────────────
@@ -271,6 +271,10 @@ class SessionInfoWidget(QWidget):
         raw = self._device_id.replace("-", "")[:8].upper()
         return f"{raw[:4]}-{raw[4:]}" if len(raw) > 4 else raw
 
+    def _format_session_id(self) -> str:
+        """Format the numeric session id for display (kept grouped)."""
+        return self._session_id or "—"
+
     @Slot()
     def refresh_session(self) -> None:
         """Genera una nuova password e chiede a MainWindow di creare la sessione.
@@ -283,20 +287,22 @@ class SessionInfoWidget(QWidget):
         password = generate_otp()
         self._password = password
 
-        # Show device ID as the main identifier
-        self._id_display.setText(self._format_device_id())
+        # Show the numeric session id as the connect identifier
+        self._id_display.setText(self._format_session_id())
         self._pwd_display.setText(password)
 
-        logger.info("New session password generated (device: %s)", self._format_device_id())
+        logger.info(
+            "New session password generated (device: %s)", self._format_device_id()
+        )
         self.session_refreshed.emit("", password)
 
     @Slot()
     def _copy_device_id(self) -> None:
-        """Copy the full device UUID to the clipboard."""
+        """Copy the numeric session id (digits only) to the clipboard."""
         clipboard = QApplication.clipboard()
-        clipboard.setText(self._device_id)
+        clipboard.setText(self._session_id.replace(" ", ""))
         flash_button(self._copy_id_btn, "Copied!")
-        logger.info("Device UUID copied: %s", self._device_id)
+        logger.info("Session ID copied: %s", self._session_id)
 
     @Slot()
     def _copy_password(self) -> None:

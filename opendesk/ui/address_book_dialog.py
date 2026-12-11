@@ -80,7 +80,7 @@ class AddressBookDialog(QDialog):
         pwd_row = QHBoxLayout()
         pwd_row.setSpacing(6)
         self._pwd_edit = QLineEdit()
-        self._pwd_edit.setPlaceholderText("Password (solo se il device non è ✅)")
+        self._pwd_edit.setPlaceholderText("Password (obbligatoria se il trust non è reciproco)")
         self._pwd_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self._pwd_edit.setMinimumHeight(30)
         self._pwd_edit.returnPressed.connect(self._on_connect)

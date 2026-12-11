@@ -74,7 +74,7 @@ class ConnectionPanel(QWidget):
 
         # Device ID e Password sovrapposti in verticale
         self._manual_id = QLineEdit()
-        self._manual_id.setPlaceholderText("Device ID (e.g. ABC-12345)")
+        self._manual_id.setPlaceholderText("Session ID (numeric) or full Device UUID")
         self._manual_id.setObjectName("ManualIdInput")
         self._manual_id.setMinimumHeight(36)
         manual_layout.addWidget(self._manual_id)

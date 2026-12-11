@@ -70,7 +70,7 @@ class TestSessionInfoWidget:
         assert emitted_names == ["NewName"]
 
     def test_copy_device_id(self, qapp: QApplication) -> None:
-        """Copy button places device ID on clipboard."""
+        """Copy button places the numeric session id on the clipboard."""
 
         from opendesk.ui.session_info import SessionInfoWidget
 
@@ -79,8 +79,8 @@ class TestSessionInfoWidget:
 
         widget._copy_device_id()
         clipboard = QApplication.clipboard().text()
-        # Device ID is formatted as first 4+4 chars of UUID
-        assert "ABCD" in clipboard or "abcd" in clipboard
+        # Session id is copied digits-only for direct connection
+        assert clipboard == "111222333"
 
 
 # ═══════════════════════════════════════════════════════════════════

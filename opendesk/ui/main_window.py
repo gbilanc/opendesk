@@ -1110,10 +1110,13 @@ class MainWindow(QMainWindow):
                 "Please try again later.",
             )
             return
+        # A password is always honoured when supplied — password auth works
+        # even when trust is one-way (the remote host does not have us in
+        # its trusted list, so the trust-secret path would be rejected).
+        if password:
+            self._on_connection_requested(device_id, password)
+            return
         if not entry.trusted:
-            if password:
-                self._on_connection_requested(device_id, password)
-                return
             # Nessuna password inserita: precompila il form manuale e focus su password
             self._connection_panel._manual_id.setText(device_id)
             self._connection_panel._manual_pwd.setFocus()
@@ -1123,6 +1126,7 @@ class MainWindow(QMainWindow):
             self.raise_()
             self.activateWindow()
             return
+        # Trusted and no password typed: try the password-less trust secret.
         self._on_connection_requested(device_id, "")
 
     @Slot()
