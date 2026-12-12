@@ -149,7 +149,58 @@ class TestAddressBookDialog:
             staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes),
         )
         dlg._on_remove()
-        assert registry.get("dev-1") is None
+        assert registry.get("dev-1") is not None  # entry kept (trust/secrets)
+        assert registry.get("dev-1").saved is False  # type: ignore[union-attr]
+        assert dlg._list.count() == 0
+        dlg.close()
+
+    def test_buttons_enabled_by_selection(self, qapp, registry: DeviceRegistry) -> None:
+        registry.upsert("dev-1", device_name="Foo")
+        registry.set_saved("dev-1")
+        dlg = self._dialog(qapp, registry)
+        assert not dlg._btn_rename.isEnabled()
+        assert not dlg._btn_remove.isEnabled()
+        dlg._list.setCurrentRow(0)
+        assert dlg._btn_rename.isEnabled()
+        assert dlg._btn_remove.isEnabled()
+        dlg.close()
+
+    def test_rename_survives_relay_merge(
+        self, qapp, registry: DeviceRegistry, monkeypatch
+    ) -> None:
+        registry.upsert("dev-1", device_name="Old")
+        registry.set_saved("dev-1")
+        dlg = self._dialog(qapp, registry)
+        dlg._list.setCurrentRow(0)
+        monkeypatch.setattr(
+            "opendesk.ui.address_book_dialog.QInputDialog.getText",
+            staticmethod(lambda *a, **k: ("New", True)),
+        )
+        dlg._on_rename()
+        registry.merge_from_relay([{"device_id": "dev-1", "device_name": "Old"}])
+        assert registry.get("dev-1").device_name == "New"  # type: ignore[union-attr]
+        assert dlg._list.count() == 1
+        assert "New" in dlg._list.item(0).text()
+        dlg.close()
+
+    def test_remove_survives_relay_merge(
+        self, qapp, registry: DeviceRegistry, monkeypatch
+    ) -> None:
+        registry.upsert("dev-1", device_name="Foo")
+        registry.set_saved("dev-1")
+        dlg = self._dialog(qapp, registry)
+        dlg._list.setCurrentRow(0)
+        from PySide6.QtWidgets import QMessageBox
+
+        monkeypatch.setattr(
+            "opendesk.ui.address_book_dialog.QMessageBox.question",
+            staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes),
+        )
+        dlg._on_remove()
+        registry.merge_from_relay([{"device_id": "dev-1", "device_name": "Foo"}])
+        dlg.refresh()
+        assert registry.get("dev-1").online is True  # type: ignore[union-attr]
+        assert registry.get("dev-1").saved is False  # type: ignore[union-attr]
         assert dlg._list.count() == 0
         dlg.close()
 

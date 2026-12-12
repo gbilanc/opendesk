@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -73,7 +74,12 @@ class AddressBookDialog(QDialog):
         # ── Device list ──
         self._list = QListWidget()
         self._list.itemDoubleClicked.connect(self._on_double_clicked)
-        self._list.currentItemChanged.connect(lambda *_: self._refresh_trust_button())
+        self._list.currentItemChanged.connect(lambda *_: self._refresh_buttons())
+
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self._list).activated.connect(
+            self._on_remove
+        )
+        QShortcut(QKeySequence("F2"), self._list).activated.connect(self._on_rename)
         layout.addWidget(self._list, 1)
 
         # ── Password (per device non pre-autorizzati) ──
@@ -256,7 +262,9 @@ class AddressBookDialog(QDialog):
         )
         if confirm != QMessageBox.StandardButton.Yes:
             return
-        self._registry.remove(entry.device_id)
+        # Only unsave: the entry (trust, secrets) is kept for password-less
+        # reconnection and merge_from_relay won't re-add it to the book.
+        self._registry.set_saved(entry.device_id, saved=False)
         self.refresh()
 
     def _on_toggle_trust(self) -> None:

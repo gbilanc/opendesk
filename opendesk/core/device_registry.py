@@ -265,18 +265,23 @@ class DeviceRegistry:
         for entry in self._devices.values():
             entry.online = False
 
-        # Update from relay list (batch: no intermediate saves)
+        # Update from relay list (batch: no intermediate saves).
+        # For already-known devices the local name and the ``saved`` flag
+        # are authoritative: the user may have renamed the device or
+        # removed it from the address book, and a relay refresh must not
+        # undo that.
         for d in devices:
             device_id = d.get("device_id", "")
             if not device_id:
                 continue
+            known = device_id in self._devices
             self.upsert(
                 device_id,
                 _save=False,
-                device_name=d.get("device_name", ""),
+                device_name=None if known else d.get("device_name", ""),
                 online=True,
                 session_id=d.get("session_id", ""),
-                saved=True,
+                saved=True if not known else None,
             )
 
         self._save()
